@@ -10,7 +10,11 @@ Copyright (C) Daniel Y. M. Nakamura 2026
 
 ## Cite
 
-If you use **RNODE**, please cite this repository.
+If you use **RNODE**, please cite:
+
+* Nakamura DYM, Grant T, Wheeler WC (2026) Preprocessing missing data and partitions for phylogenetic analysis under dynamic homology, with application to museomics and phylogenomics. Cladistics, In press, 1-18. [DOI](https://doi.org/10.1111/cla.70076)
+
+* Nakamura DYM, Wheeler WC, Grant T (2026) Data swamping in phylogenetics: Does morphology still matter in total evidence analysis? Cladistics, In press, 1-25. [DOI](https://doi.org/10.1111/cla.70082)
 
 ## Installation
 
@@ -27,41 +31,4 @@ For detailed tutorials and examples on how to use these functions, please refer 
 - [Tree Comparisons](https://dnakamuraz.github.io/RNODE/articles/tree-comparisons.html): Identifying shared and unique clades, support comparisons, logistic regressions, branch lengths, and topological distances.
 - [Matrix Handling](https://dnakamuraz.github.io/RNODE/articles/matrix-handling.html): Morphological filtering, shared taxa filtering, concatenating matrices, and formatting conversions (TNT / NEXUS).
 - [Tree Manipulation](https://dnakamuraz.github.io/RNODE/articles/tree-manipulation.html): Mapping support values and branch lengths across different trees.
-
-### Consensus sequences
-
-`consensusFAS()` builds a consensus sequence from a FASTA alignment using IUPAC ambiguity codes and appends it to the alignment. Three `consensus` methods are available:
-
-| `consensus =` | Rule | Example output |
-|---|---|---|
-| `"relaxed"` (default) | IUPAC union of all observed nucleotides; gaps/`N` ignored when real bases present | `ATCGTTAA` |
-| `"conservative"` | Same, but positions where >50 % of sequences are gaps/`N` become `?` | `ATCGTT??` |
-| `"both"` | Appends both sequences (`Consensus_relaxed` + `Consensus_conservative`) | — |
-
-**`N` / gap handling** per column:
-
-| Column composition | Relaxed | Conservative |
-|---|---|---|
-| All `N` | `N` | `N` |
-| Mix of `N` and `-` | `N` | `?` |
-| All `-` / `?` | `-` | `-` |
-| Real nucleotide(s) present | IUPAC symbol | IUPAC symbol (or `?` if majority missing) |
-
-```r
-# Relaxed consensus (default)
-result <- consensusFAS(input = "alignment.fasta")
-
-# Conservative consensus, written to file
-result <- consensusFAS(input = "alignment.fasta",
-                       consensus = "conservative",
-                       output = "consensus_alignment.fasta")
-
-# Both methods appended in one call
-result <- consensusFAS(input = "alignment.fasta",
-                       consensus = "both",
-                       output = "consensus_alignment.fasta")
-
-# Align unaligned sequences first (requires MUSCLE in PATH)
-result <- consensusFAS(input = "unaligned.fasta", align = TRUE)
-```
 
