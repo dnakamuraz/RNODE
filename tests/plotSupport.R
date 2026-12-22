@@ -97,3 +97,20 @@ single <- plotSupport(ape::read.tree(text = "((a:1,b:1)90:1,c:1);"),
 stopifnot(single$drawn == 1L)
 grDevices::dev.off()
 unlink(file)
+
+# Export formats and device cleanup.
+tree <- ape::read.tree(text = "((a:1,b:1)90:1,c:2);")
+formats <- c("pdf", if (capabilities("jpeg")) "jpg",
+             if (capabilities("tiff")) "tiff")
+for (format in formats) {
+  destination <- tempfile(fileext = paste0(".", format))
+  device <- grDevices::dev.cur()
+  result <- plotSupport(tree, output_format = format, output_file = destination,
+                        width = 8, height = 5, dpi = 100)
+  stopifnot(file.exists(destination), file.info(destination)$size > 0,
+            identical(result$output_file, destination), grDevices::dev.cur() == device)
+  unlink(destination)
+}
+stopifnot(inherits(try(plotSupport(tree, output_format = "png"), silent = TRUE), "try-error"),
+          inherits(try(plotSupport(tree, output_format = "pdf", width = -1),
+                       silent = TRUE), "try-error"))

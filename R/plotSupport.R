@@ -1,6 +1,7 @@
 #' Plot a phylogeny with automatically sized tip and support labels
 #'
-#' Draws a rectangular phylogram on the current graphics device. Label sizes
+#' Draws a rectangular phylogram on the current graphics device or exports it
+#' to a file. Label sizes
 #' are chosen using the device dimensions and text metrics. Support labels
 #' are placed near their incoming edges without intersecting branches or other
 #' labels. Very dense trees may require a larger device.
@@ -37,7 +38,15 @@
 #'   edge-count scale instead.
 #' @param support_style Display support as `"values"`, `"pie"`, or
 #'   `"gradient"`. Pies and colors are scaled to the range of retained
-#'   numeric support values. Nonnumeric values are skipped for these styles.
+#'   numeric support values and centered on internal nodes. Nonnumeric values
+#'   are skipped for these styles.
+#' @param output_format Optional file format, `"pdf"`, `"jpg"`, or `"tiff"`.
+#'   With `NULL`, the current graphics device is used.
+#' @param output_file Destination path when exporting. Defaults to
+#'   `plotSupport.<format>` in the working directory. Existing files are
+#'   overwritten.
+#' @param width,height Width and height of the exported figure in inches.
+#' @param dpi Resolution in dots per inch for JPG and TIFF exports.
 #' @param ... Additional graphical parameters passed to `plot.window`.
 #' @return Invisibly, a list containing the chosen font sizes, the node
 #'   numbers of unplaced support labels, the number of labels drawn, and
@@ -53,8 +62,24 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
                         synonym.file = NULL, replace.100 = TRUE,
                         omit.below.50 = TRUE, italic.species = TRUE,
                         root = NULL, scale = TRUE,
-                        support_style = c("values", "pie", "gradient"), ...) {
+                        support_style = c("values", "pie", "gradient"),
+                        output_format = NULL, output_file = NULL,
+                        width = 10, height = 10, dpi = 300, ...) {
   support_style <- match.arg(support_style)
+  if (!is.null(output_format)) {
+    if (!is.character(output_format) || length(output_format) != 1L ||
+        is.na(output_format)) stop("output_format must be pdf, jpg, or tiff")
+    output_format <- match.arg(tolower(output_format), c("pdf", "jpg", "tiff"))
+    if (is.null(output_file)) output_file <- paste0("plotSupport.", output_format)
+    if (!is.character(output_file) || length(output_file) != 1L ||
+        is.na(output_file) || !nzchar(output_file))
+      stop("output_file must be a nonempty path")
+    valid.size <- function(x) is.numeric(x) && length(x) == 1L && is.finite(x) && x > 0
+    if (!valid.size(width) || !valid.size(height) || !valid.size(dpi))
+      stop("width, height, and dpi must be positive finite numbers")
+  } else if (!is.null(output_file)) {
+    stop("Specify output_format when using output_file")
+  }
   sort.nodes <- match.arg(sort.nodes)
   if (sort.nodes == "ascending") sort.nodes <- "increasing"
   if (sort.nodes == "descending") sort.nodes <- "decreasing"
@@ -150,8 +175,29 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
   }
   max.depth <- max(x)
 
+  output.device <- NULL
+  if (!is.null(output_format)) {
+    if (output_format == "pdf") {
+      grDevices::pdf(file = output_file, width = width, height = height)
+    } else {
+      args <- list(filename = output_file, width = width, height = height,
+                   units = "in", res = dpi)
+      if (capabilities("cairo")) args$type <- "cairo"
+      if (output_format == "jpg") {
+        args$quality <- 95
+        do.call(grDevices::jpeg, args)
+      } else {
+        args$compression <- "lzw"
+        do.call(grDevices::tiff, args)
+      }
+    }
+    output.device <- grDevices::dev.cur()
+  }
   old <- graphics::par(c("mar", "xaxs", "yaxs", "xpd"))
-  on.exit(graphics::par(old), add = TRUE)
+  on.exit({
+    graphics::par(old)
+    if (!is.null(output.device)) grDevices::dev.off(output.device)
+  }, add = TRUE)
   graphics::par(mar = rep(0, 4), xaxs = "i", yaxs = "i", xpd = FALSE)
   graphics::plot.new()
   size <- graphics::par("pin")
@@ -168,55 +214,57 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
 
   labels <- as.character(tree$tip.label)
   labels[is.na(labels)] <- ""
-  display.labels <- labels
-  if (italic.species) {
-    display.labels <- gsub("_", " ", labels, fixed = TRUE)
-    parts <- strsplit(trimws(display.labels), "[[:space:]]+")
-    label.calls <- lapply(seq_along(parts), function(i) {
-      p <- parts[[i]]
-      qualifiers <- c("cf", "aff", "gr", "nr", "sp", "spp")
-      if (length(p) >= 2L && grepl("^[A-Z][A-Za-z.-]*$", p[1]) &&
-          sub("\\.$", "", tolower(p[2])) %in% qualifiers) {
-        qualifier <- p[2]
-        kind <- sub("\\.$", "", tolower(qualifier))
-        genus <- p[1]
-        if (kind %in% c("cf", "aff", "gr", "nr") && length(p) >= 3L &&
-            grepl("^[a-z][a-z.-]*$", p[3])) {
-          epithet <- p[3]
-          if (length(p) > 3L) {
-            suffix <- paste(p[-(1:3)], collapse = " ")
-            bquote(italic(.(genus)) ~ .(qualifier) ~ italic(.(epithet)) ~ .(suffix))
-          } else {
-            bquote(italic(.(genus)) ~ .(qualifier) ~ italic(.(epithet)))
-          }
-        } else if (length(p) > 2L) {
-          suffix <- paste(p[-(1:2)], collapse = " ")
-          bquote(italic(.(genus)) ~ .(qualifier) ~ .(suffix))
-        } else {
-          bquote(italic(.(genus)) ~ .(qualifier))
-        }
-      } else if (length(p) >= 2L && grepl("^[A-Z][A-Za-z.-]*$", p[1]) &&
-          grepl("^[a-z][a-z.-]*$", p[2])) {
-        species <- paste(p[1:2], collapse = " ")
-        if (length(p) > 2L) {
-          suffix <- paste(p[-c(1, 2)], collapse = " ")
-          bquote(italic(.(species)) ~ .(suffix))
-        } else {
-          bquote(italic(.(species)))
-        }
-      } else {
-        display.labels[i]
+  display.labels <- if (italic.species) gsub("_", " ", labels, fixed = TRUE) else labels
+  # Draw each font run separately. Plotmath can lose upright runs at small
+  # sizes on some graphics devices.
+  runs <- lapply(seq_len(n), function(i) {
+    p <- strsplit(trimws(display.labels[i]), "[[:space:]]+")[[1]]
+    plain <- function() list(text = display.labels[i], font = 1L)
+    if (!italic.species || length(p) < 2L || !grepl("^[A-Z][A-Za-z.-]*$", p[1]))
+      return(plain())
+    qualifier <- sub("[.]$", "", tolower(p[2]))
+    if (qualifier %in% c("cf", "aff", "gr", "nr", "sp", "spp")) {
+      text <- c(p[1], paste0(" ", p[2]))
+      font <- c(3L, 1L)
+      used <- 2L
+      if (qualifier %in% c("cf", "aff", "gr", "nr") && length(p) >= 3L &&
+          grepl("^[a-z][a-z.-]*$", p[3])) {
+        text <- c(text, paste0(" ", p[3]))
+        font <- c(font, 3L)
+        used <- 3L
       }
-    })
-    plot.labels <- as.expression(label.calls)
-  } else {
-    plot.labels <- labels
+    } else if (grepl("^[a-z][a-z.-]*$", p[2])) {
+      text <- paste(p[1:2], collapse = " ")
+      font <- 3L
+      used <- 2L
+    } else {
+      return(plain())
+    }
+    if (length(p) > used) {
+      text <- c(text, paste0(" ", paste(p[-seq_len(used)], collapse = " ")))
+      font <- c(font, 1L)
+    }
+    list(text = text, font = font)
+  })
+  run.id <- rep(seq_len(n), vapply(runs, function(z) length(z$text), integer(1)))
+  run.text <- unlist(lapply(runs, `[[`, "text"), use.names = FALSE)
+  run.font <- unlist(lapply(runs, `[[`, "font"), use.names = FALSE)
+  measure <- function(cex) {
+    widths <- heights <- numeric(length(run.text))
+    for (font in unique(run.font)) {
+      idx <- which(run.font == font)
+      widths[idx] <- graphics::strwidth(run.text[idx], units = "inches", cex = cex, font = font)
+      heights[idx] <- graphics::strheight(run.text[idx], units = "inches", cex = cex, font = font)
+    }
+    list(runs = widths, widths = as.numeric(rowsum(widths, run.id, reorder = FALSE)),
+         heights = as.numeric(tapply(heights, run.id, max)))
   }
   pad <- min(0.08, tree.h / (4 * n))
-  tip.cex <- min(tip.cex, (tree.h - 2 * pad) / n /
-                   max(graphics::strheight(plot.labels, units = "inches", cex = 1)) / 1.15,
-                 w * 0.42 / max(graphics::strwidth(plot.labels, units = "inches", cex = 1), 1e-8))
-  label.width <- max(graphics::strwidth(plot.labels, units = "inches", cex = tip.cex))
+  metrics <- measure(1)
+  tip.cex <- min(tip.cex, (tree.h - 2 * pad) / n / max(metrics$heights, 1e-8) / 1.15,
+                 w * 0.42 / max(metrics$widths, 1e-8))
+  metrics <- measure(tip.cex)
+  label.width <- max(metrics$widths)
   gap <- min(0.08, w * 0.01)
   left <- min(0.12, w * 0.02)
   right <- w - label.width - gap - left
@@ -225,8 +273,8 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
   if (max(x) == 0) x[] <- left
   y <- bottom + pad + (y - 0.5) / n * (tree.h - 2 * pad)
   label.x <- if (tip.names == "aligned") rep(right + gap, n) else x[seq_len(n)] + gap
-  label.widths <- graphics::strwidth(plot.labels, units = "inches", cex = tip.cex)
-  label.heights <- graphics::strheight(plot.labels, units = "inches", cex = tip.cex)
+  label.widths <- metrics$widths
+  label.heights <- metrics$heights
 
   # All branch segments are horizontal or vertical. Their bounding boxes
   # also serve as collision regions for the label placement search.
@@ -314,6 +362,10 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
               (tree.h - 2 * pad) / n * c(0.35, -0.35, 0.7, -0.7))
       extra <- expand.grid(x = x[node] + dx, y = y[node] + dy)
       candidates <- rbind(candidates, extra)
+      if (support_style != "values") {
+        # Symbols belong at the junction itself, including the root.
+        candidates <- data.frame(x = x[node], y = y[node])
+      }
       for (j in seq_len(nrow(candidates))) {
         xx <- candidates$x[j]
         yy <- candidates$y[j]
@@ -321,8 +373,10 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
         b <- xx + hw + margin
         c <- yy - hh - margin
         d <- yy + hh + margin
-        if (a < 0 || b > right || c < bottom || d > h) next
-        if (any(bx1 <= b & bx2 >= a & by1 <= d & by2 >= c)) next
+        if (a < 0 || b > (if (support_style == "values") right else w) ||
+            c < bottom || d > h) next
+        if (support_style == "values" &&
+            any(bx1 <= b & bx2 >= a & by1 <= d & by2 >= c)) next
         if (any(tx1 <= b & tx2 >= a & ty1 <= d & ty2 >= c)) next
         prev <- which(placed)
         if (length(prev) && any(abs(rx[prev] - xx) <= widths[prev] + hw + margin &
@@ -353,8 +407,13 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
   if (tip.names == "aligned")
     graphics::segments(x[seq_len(n)], y[seq_len(n)], right + gap / 2,
                        y[seq_len(n)], lty = 2)
-  graphics::text(label.x, y[seq_len(n)], labels = plot.labels,
-                 adj = c(0, 0.5), cex = tip.cex)
+  offsets <- cumsum(metrics$runs) - metrics$runs
+  offsets <- offsets - offsets[match(run.id, run.id)]
+  for (font in unique(run.font)) {
+    idx <- which(run.font == font)
+    graphics::text(label.x[run.id[idx]] + offsets[idx], y[run.id[idx]],
+                   labels = run.text[idx], font = font, adj = c(0, 0.5), cex = tip.cex)
+  }
   if (length(best$nodes)) {
     if (support_style == "values") {
       graphics::text(best$x, best$y, labels = labs[best$nodes - n], cex = chosen)
@@ -421,6 +480,7 @@ plotSupport <- function(tree, tip.cex = 1.2, support.cex = 0.85,
   invisible(list(tip.cex = tip.cex, support.cex = chosen,
                  unplaced = missing, drawn = length(best$nodes),
                  tip.labels = display.labels[tips],
+                 output_file = output_file,
                  support.labels = structure(labs[nodes - n],
                                             names = as.character(nodes))))
 }

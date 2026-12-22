@@ -20,6 +20,11 @@ plotSupport(
   root = NULL,
   scale = TRUE,
   support_style = c("values", "pie", "gradient"),
+  output_format = NULL,
+  output_file = NULL,
+  width = 10,
+  height = 10,
+  dpi = 300,
   ...
 )
 }
@@ -70,7 +75,19 @@ edge-count scale instead.}
 
 \item{support_style}{Display support as `"values"`, `"pie"`, or
 `"gradient"`. Pies and colors are scaled to the range of retained
-numeric support values. Nonnumeric values are skipped for these styles.}
+numeric support values and centered on internal nodes. Nonnumeric values
+are skipped for these styles.}
+
+\item{output_format}{Optional file format, `"pdf"`, `"jpg"`, or `"tiff"`.
+With `NULL`, the current graphics device is used.}
+
+\item{output_file}{Destination path when exporting. Defaults to
+`plotSupport.<format>` in the working directory. Existing files are
+overwritten.}
+
+\item{width, height}{Width and height of the exported figure in inches.}
+
+\item{dpi}{Resolution in dots per inch for JPG and TIFF exports.}
 
 \item{...}{Additional graphical parameters passed to `plot.window`.}
 }
@@ -81,7 +98,8 @@ Invisibly, a list containing the chosen font sizes, the node
   labels indexed by node number.
 }
 \description{
-Draws a rectangular phylogram on the current graphics device. Label sizes
+Draws a rectangular phylogram on the current graphics device or exports it
+to a file. Label sizes
 are chosen using the device dimensions and text metrics. Support labels
 are placed near their incoming edges without intersecting branches or other
 labels. Very dense trees may require a larger device.
